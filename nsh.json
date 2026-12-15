@@ -2,5 +2,8 @@
   "name": "nsh-notch",
   "id": "com.example.nshnotch",
   "version": "1.0.0",
-  "build": 1
+  "build": 1,
+  "exports": {
+    "nsh-notch": "./notch/index.ts"
+  }
 }
