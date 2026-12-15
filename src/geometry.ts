@@ -7,6 +7,12 @@ export interface NotchNearMargin {
   readonly y: number;
 }
 
+/** How much the notch outline grows horizontally and drops vertically while peeking, in points. */
+export interface NotchPeekSize {
+  readonly grow: number;
+  readonly drop: number;
+}
+
 /** Resolved layout dimensions used to compute {@link NotchGeometry}. */
 export interface NotchLayout {
   /** Width of each ear beside the camera housing, in points. */
@@ -17,6 +23,8 @@ export interface NotchLayout {
   readonly minExpandedWidth: number;
   /** How far beyond the compact row the pointer can be and still peek the notch. */
   readonly nearMargin: NotchNearMargin;
+  /** How much the notch shape expands while peeking. */
+  readonly peek: NotchPeekSize;
 }
 
 /** Partial layout overrides accepted by {@link notchGeometry}. */
@@ -29,6 +37,8 @@ export interface NotchLayoutOptions {
   readonly minExpandedWidth?: number;
   /** How far beyond the compact row the pointer can be and still peek the notch. @default { x: 40, y: 32 } */
   readonly nearMargin?: Partial<NotchNearMargin>;
+  /** How much the notch shape expands while peeking. @default { grow: 10, drop: 6 } */
+  readonly peek?: Partial<NotchPeekSize>;
 }
 
 /** Computed dimensions and screen-space anchor for the notch window and surface. */
@@ -49,6 +59,8 @@ export interface NotchGeometry {
   readonly expandedHeight: number;
   /** The region around the notch that peeks it open; always inside the expanded width. */
   readonly nearZone: Readonly<Size>;
+  /** How much the notch shape expands while peeking, in points. */
+  readonly peek: NotchPeekSize;
 }
 
 const DEFAULT_LAYOUT: NotchLayout = {
@@ -56,6 +68,7 @@ const DEFAULT_LAYOUT: NotchLayout = {
   panelHeight: 261,
   minExpandedWidth: 520,
   nearMargin: { x: 40, y: 32 },
+  peek: { grow: 10, drop: 6 },
 };
 const FALLBACK_CUTOUT: Readonly<Size> = { width: 190, height: 37 };
 
@@ -73,15 +86,16 @@ export function notchGeometry(options: NotchLayoutOptions = {}): NotchGeometry {
     x: options.nearMargin?.x ?? DEFAULT_LAYOUT.nearMargin.x,
     y: options.nearMargin?.y ?? DEFAULT_LAYOUT.nearMargin.y,
   };
+  const peek: NotchPeekSize = {
+    grow: options.peek?.grow ?? DEFAULT_LAYOUT.peek.grow,
+    drop: options.peek?.drop ?? DEFAULT_LAYOUT.peek.drop,
+  };
 
   const primary = displays().find((display) => display.primary);
   const housing = primary?.cutouts[0];
   const cutout = housing?.size ?? FALLBACK_CUTOUT;
-  const centerX = housing
-    ? housing.origin.x + housing.size.width / 2
-    : primary
-      ? primary.bounds.origin.x + primary.bounds.size.width / 2
-      : 0;
+  const anchor = housing ?? primary?.bounds;
+  const centerX = anchor ? anchor.origin.x + anchor.size.width / 2 : 0;
   const compactWidth = cutout.width + earWidth * 2;
   const nearZone: Readonly<Size> = {
     width: compactWidth + nearMargin.x * 2,
@@ -96,5 +110,6 @@ export function notchGeometry(options: NotchLayoutOptions = {}): NotchGeometry {
     expandedWidth: Math.max(nearZone.width, minExpandedWidth),
     expandedHeight: cutout.height + panelHeight,
     nearZone,
+    peek,
   };
 }

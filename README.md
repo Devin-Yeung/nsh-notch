@@ -6,24 +6,18 @@ Building a notch UI from scratch means measuring the camera cutout (and faking o
 
 ## Usage
 
+Minimal hover-to-open notch (window placement, geometry, and controller are managed automatically):
+
 ```tsx
 import { mount, Text } from "nsh";
-import { Notch, createNotchController, notchGeometry, useNotchWindow } from "nsh-notch";
-
-// Module scope: state lives with the notch, not with a render.
-const notch = createNotchController();
-notch.onTransition(({ from, to, cause }) => console.log(`${from} -> ${to} (${cause})`));
+import { Notch } from "nsh-notch";
 
 function App() {
-  const geometry = notchGeometry({ earWidth: 122, panelHeight: 261 });
-  useNotchWindow(geometry, notch);
-
   return (
-    <Notch geometry={geometry} controller={notch}>
+    <Notch>
       <Notch.Compact
-        leading={<Text class="text-xs text-foreground">App</Text>}
-        trailing={<Text class="text-xs text-muted-foreground">{notch.state()}</Text>}
-        onPress={() => notch.expand({ for: 3000 })}
+        leading={<Text class="pl-3 text-xs text-foreground">App</Text>}
+        trailing={<Text class="pr-3 text-xs text-muted-foreground">Live</Text>}
       />
       <Notch.Panel>
         <Text class="text-sm text-foreground">Panel content</Text>
@@ -34,6 +28,51 @@ function App() {
 
 mount(App);
 ```
+
+With an external controller and custom layout, timing, and styling:
+
+```tsx
+import { mount, Text } from "nsh";
+import { createNotchController, Notch, useNotch } from "nsh-notch";
+
+// Module scope: state lives with the notch, not with a render.
+const notch = createNotchController();
+notch.onTransition(({ from, to, cause }) => console.log(`${from} -> ${to} (${cause})`));
+
+function PanelBody() {
+  const { state, controller } = useNotch();
+  return (
+    <Text onPress={controller.collapse} class="text-sm text-foreground">
+      {`State: ${state()} (tap to collapse)`}
+    </Text>
+  );
+}
+
+function App() {
+  return (
+    <Notch
+      controller={notch}
+      layout={{ earWidth: 122, panelHeight: 261, peek: { grow: 10, drop: 6 } }}
+      radius={{ open: 26 }}
+      timing={{ shape: { open: { duration: 300 } } }}
+      class="bg-black/95"
+    >
+      <Notch.Compact
+        leading={<Text class="pl-3 text-xs text-foreground">App</Text>}
+        trailing={<Text class="pr-3 text-xs text-muted-foreground">{notch.state()}</Text>}
+        onPress={() => notch.expand({ for: 3000 })}
+      />
+      <Notch.Panel class="px-6 pb-5">
+        <PanelBody />
+      </Notch.Panel>
+    </Notch>
+  );
+}
+
+mount(App);
+```
+
+## Controller
 
 The state machine has four states: `hidden`, `closed`, `peek` (the pointer is near), and `open`. Drive it with four verbs:
 
@@ -50,7 +89,9 @@ For a notification that appears during fullscreen and retracts after five second
 notch.expand({ for: 5000, then: "hidden" });
 ```
 
-`useNotchWindow` configures the current window after rendering and stops its listeners and polling when the component goes away. For manual lifecycle management, `placeNotchWindow` returns a cleanup function that the caller must invoke.
+## Window Management
+
+`<Notch>` configures the current overlay window automatically by default (`window={true}`). Pass `window={{ fullscreenPollMs, cursorPollMs }}` to customize polling intervals, or `window={false}` to manage the window manually via `useNotchWindow(geometry, controller, options)` or `placeNotchWindow(geometry, controller, options)`.
 
 ## Install
 

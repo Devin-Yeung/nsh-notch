@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { createNotchController, type NotchTransition } from "./index";
-import { notchInputs } from "./controller";
+import { notchInputs } from "./internal/inputs";
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -112,4 +112,14 @@ test("clearing near cancels the pending grace timer", async () => {
   await wait(30);
   expect(notch.state()).toBe("peek");
   inputs.clearNear();
+});
+
+test("closeDurationMs overrides the retract pause when hiding from open", async () => {
+  const notch = createNotchController({ closeDurationMs: 25 });
+  notch.expand();
+  notch.hide();
+  expect(notch.state()).toBe("closed");
+
+  await wait(45);
+  expect(notch.state()).toBe("hidden");
 });

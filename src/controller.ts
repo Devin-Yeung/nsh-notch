@@ -1,5 +1,6 @@
 import { signal, type Accessor } from "nsh";
-import { SHAPE_TIMING } from "./timing";
+import { registerNotchInputs, type NotchInputs } from "./internal/inputs";
+import { DEFAULT_SHAPE_TIMING } from "./timing";
 
 /** Visual and interaction state of the notch surface. */
 export type NotchState = "hidden" | "closed" | "peek" | "open";
@@ -35,6 +36,12 @@ export interface NotchControllerOptions {
    * @default 120
    */
   readonly nearGraceMs?: number;
+  /**
+   * Milliseconds the `open -> closed -> hidden` retract animation pauses in `closed` before hiding.
+   * Keep in sync with `timing.shape.closed.duration` if customized.
+   * @default 260
+   */
+  readonly closeDurationMs?: number;
 }
 
 /** State machine of a {@link Notch} surface: observe it, and drive it through these four verbs. */
@@ -53,23 +60,7 @@ export interface NotchController {
   readonly hide: () => void;
 }
 
-/** Pointer and fullscreen inputs, driven by the notch's own views and window. Not part of the public API. */
-export interface NotchInputs {
-  readonly enterHover: () => void;
-  readonly leaveHover: () => void;
-  readonly enterNear: () => void;
-  readonly leaveNear: () => void;
-  readonly clearNear: () => void;
-  readonly setFullscreen: (fullscreen: boolean) => void;
-}
-
 const DEFAULT_NEAR_GRACE_MS = 120;
-const inputsOf = new WeakMap<NotchController, NotchInputs>();
-
-/** The inputs of a controller from {@link createNotchController}, for the notch's own views and window. */
-export function notchInputs(controller: NotchController): NotchInputs {
-  return inputsOf.get(controller)!;
-}
 
 declare const TIME_BRAND: unique symbol;
 type Brand<T, Name extends string> = T & { readonly [TIME_BRAND]: Name };
@@ -210,6 +201,7 @@ function step(
   event: ControllerEvent,
   now: TimestampMs,
   nearGrace: DurationMs,
+  closeDuration: DurationMs,
 ): StepResult {
   const effects: SideEffect[] = [{ kind: "clearStep" }];
   let draft: Omit<ControllerModel, "visual"> = model;
@@ -320,7 +312,7 @@ function step(
   let nextVisual = target;
   if (model.visual === "open" && target === "hidden") {
     nextVisual = "closed";
-    effects.push({ kind: "scheduleStep", delay: durationMs(SHAPE_TIMING.closed.duration), cause });
+    effects.push({ kind: "scheduleStep", delay: closeDuration, cause });
   }
 
   const transition =
@@ -339,6 +331,7 @@ function step(
  */
 export function createNotchController(options: NotchControllerOptions = {}): NotchController {
   const nearGrace = durationMs(options.nearGraceMs ?? DEFAULT_NEAR_GRACE_MS);
+  const closeDuration = durationMs(options.closeDurationMs ?? DEFAULT_SHAPE_TIMING.closed.duration);
   const state = signal<NotchState>(INITIAL_MODEL.visual);
   const listeners = new Set<(transition: NotchTransition) => void>();
 
@@ -386,7 +379,7 @@ export function createNotchController(options: NotchControllerOptions = {}): Not
   };
 
   const dispatch = (event: ControllerEvent) => {
-    const { next, transition, effects } = step(model, event, nowMs(), nearGrace);
+    const { next, transition, effects } = step(model, event, nowMs(), nearGrace, closeDuration);
     model = next;
     for (const effect of effects) runEffect(effect);
     if (transition) {
@@ -423,6 +416,6 @@ export function createNotchController(options: NotchControllerOptions = {}): Not
     hide: () => dispatch({ kind: "hide" }),
   };
 
-  inputsOf.set(controller, inputs);
+  registerNotchInputs(controller, inputs);
   return controller;
 }

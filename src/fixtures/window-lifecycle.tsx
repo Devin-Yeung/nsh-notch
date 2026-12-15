@@ -1,7 +1,7 @@
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { createNotchController, notchGeometry, useNotchWindow } from "../index";
-import { notchInputs } from "../controller";
+import { notchInputs } from "../internal/inputs";
 
 const originalSetInterval = globalThis.setInterval;
 const originalClearInterval = globalThis.clearInterval;
