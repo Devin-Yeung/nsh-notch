@@ -1,0 +1,24 @@
+{
+  "release-type": "simple",
+  "packages": {
+    ".": {
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "nsh.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "toml",
+          "path": "ext/nsh-notch-native/Cargo.toml",
+          "jsonpath": "$.package.version"
+        },
+        {
+          "type": "toml",
+          "path": "ext/nsh-notch-native/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value == 'nsh-notch-native')].version"
+        }
+      ]
+    }
+  }
+}
