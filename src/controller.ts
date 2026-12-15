@@ -71,125 +71,337 @@ export function notchInputs(controller: NotchController): NotchInputs {
   return inputsOf.get(controller)!;
 }
 
+declare const TIME_BRAND: unique symbol;
+type Brand<T, Name extends string> = T & { readonly [TIME_BRAND]: Name };
+
+/** Relative duration in milliseconds (timer delays, countdowns). */
+type DurationMs = Brand<number, "DurationMs">;
+/** Instant in milliseconds from `Date.now()`. */
+type TimestampMs = Brand<number, "TimestampMs">;
+
+const durationMs = (ms: number): DurationMs => ms as DurationMs;
+const nowMs = (): TimestampMs => Date.now() as TimestampMs;
+const remainingAfter = (total: DurationMs, startedAt: TimestampMs, now: TimestampMs): DurationMs =>
+  durationMs(Math.max(0, total - (now - startedAt)));
+
+type Expiry =
+  | { readonly kind: "none" }
+  | { readonly kind: "running"; readonly startedAt: TimestampMs; readonly remaining: DurationMs }
+  | { readonly kind: "paused"; readonly remaining: DurationMs };
+
+type CommandMode =
+  | { readonly kind: "idle" }
+  | { readonly kind: "hidden" }
+  | {
+      readonly kind: "expanded";
+      readonly landing: "closed" | "hidden";
+      readonly expiry: Expiry;
+    };
+
+/** Pointer surface state: `suppressed` means collapsed under the pointer until it leaves. */
+type PointerMode = "outside" | "hover" | "suppressed";
+type NearMode = "outside" | "inside" | "grace";
+
+interface ControllerModel {
+  readonly visual: NotchState;
+  readonly fullscreen: boolean;
+  readonly pointer: PointerMode;
+  readonly near: NearMode;
+  readonly command: CommandMode;
+}
+
+type ControllerEvent =
+  | { readonly kind: "enterHover" }
+  | { readonly kind: "leaveHover" }
+  | { readonly kind: "enterNear" }
+  | { readonly kind: "leaveNear" }
+  | { readonly kind: "clearNear" }
+  | { readonly kind: "setFullscreen"; readonly value: boolean }
+  | {
+      readonly kind: "expand";
+      readonly duration?: DurationMs;
+      readonly landing: "closed" | "hidden";
+    }
+  | { readonly kind: "collapse" }
+  | { readonly kind: "show" }
+  | { readonly kind: "hide" }
+  | { readonly kind: "expire" }
+  | { readonly kind: "nearGraceExpired" }
+  | { readonly kind: "stepCompleted"; readonly cause: NotchCause };
+
+type SideEffect =
+  | { readonly kind: "setExpiry"; readonly delay: DurationMs }
+  | { readonly kind: "clearExpiry" }
+  | { readonly kind: "setNearGrace"; readonly delay: DurationMs }
+  | { readonly kind: "clearNearGrace" }
+  | { readonly kind: "scheduleStep"; readonly delay: DurationMs; readonly cause: NotchCause }
+  | { readonly kind: "clearStep" };
+
+interface StepResult {
+  readonly next: ControllerModel;
+  readonly transition?: NotchTransition;
+  readonly effects: readonly SideEffect[];
+}
+
+const INITIAL_MODEL: ControllerModel = {
+  visual: "closed",
+  fullscreen: false,
+  pointer: "outside",
+  near: "outside",
+  command: { kind: "idle" },
+};
+
+function resolveTarget(model: Omit<ControllerModel, "visual">): NotchState {
+  if (model.command.kind === "expanded" || model.pointer === "hover") {
+    return "open";
+  }
+  if (model.near !== "outside" && model.command.kind !== "hidden") {
+    return "peek";
+  }
+  return model.fullscreen || model.command.kind === "hidden" ? "hidden" : "closed";
+}
+
+function pauseCommandExpiry(
+  command: CommandMode,
+  now: TimestampMs,
+  effects: SideEffect[],
+): CommandMode {
+  if (command.kind !== "expanded" || command.expiry.kind !== "running") return command;
+  const remaining = remainingAfter(command.expiry.remaining, command.expiry.startedAt, now);
+  effects.push({ kind: "clearExpiry" });
+  return { ...command, expiry: { kind: "paused", remaining } };
+}
+
+function resumeCommandExpiry(
+  command: CommandMode,
+  now: TimestampMs,
+  effects: SideEffect[],
+): CommandMode {
+  if (command.kind !== "expanded" || command.expiry.kind !== "paused") return command;
+  effects.push({ kind: "setExpiry", delay: command.expiry.remaining });
+  return {
+    ...command,
+    expiry: { kind: "running", startedAt: now, remaining: command.expiry.remaining },
+  };
+}
+
+function closeWithCommand(
+  model: ControllerModel,
+  hidden: boolean,
+  effects: SideEffect[],
+): Omit<ControllerModel, "visual"> {
+  if (model.command.kind === "expanded" && model.command.expiry.kind === "running") {
+    effects.push({ kind: "clearExpiry" });
+  }
+  if (model.near === "grace") {
+    effects.push({ kind: "clearNearGrace" });
+  }
+  return {
+    fullscreen: model.fullscreen,
+    pointer: model.pointer === "outside" ? "outside" : "suppressed",
+    near: "outside",
+    command: { kind: hidden ? "hidden" : "idle" },
+  };
+}
+
+/** Pure state transition: computes the next model, optional transition, and declarative timer effects. */
+function step(
+  model: ControllerModel,
+  event: ControllerEvent,
+  now: TimestampMs,
+  nearGrace: DurationMs,
+): StepResult {
+  const effects: SideEffect[] = [{ kind: "clearStep" }];
+  let draft: Omit<ControllerModel, "visual"> = model;
+  let cause: NotchCause;
+
+  switch (event.kind) {
+    case "enterHover": {
+      cause = "pointer";
+      const pointer: PointerMode = model.pointer === "outside" ? "hover" : model.pointer;
+      const command = pauseCommandExpiry(model.command, now, effects);
+      draft = { ...model, pointer, command };
+      break;
+    }
+    case "leaveHover": {
+      cause = "pointer";
+      const command = resumeCommandExpiry(model.command, now, effects);
+      draft = { ...model, pointer: "outside", command };
+      break;
+    }
+    case "enterNear": {
+      cause = "pointer";
+      if (model.near === "grace") effects.push({ kind: "clearNearGrace" });
+      draft = { ...model, near: "inside" };
+      break;
+    }
+    case "leaveNear": {
+      if (model.near === "outside") {
+        return { next: model, effects: [] };
+      }
+      effects.length = 0;
+      effects.push({ kind: "setNearGrace", delay: nearGrace });
+      return { next: { ...model, near: "grace" }, effects };
+    }
+    case "clearNear": {
+      cause = "pointer";
+      if (model.near === "grace") effects.push({ kind: "clearNearGrace" });
+      draft = { ...model, near: "outside" };
+      break;
+    }
+    case "nearGraceExpired": {
+      cause = "pointer";
+      draft = { ...model, near: "outside" };
+      break;
+    }
+    case "setFullscreen": {
+      cause = "fullscreen";
+      draft = { ...model, fullscreen: event.value };
+      break;
+    }
+    case "expand": {
+      cause = "expand";
+      if (model.command.kind === "expanded" && model.command.expiry.kind === "running") {
+        effects.push({ kind: "clearExpiry" });
+      }
+      let expiry: Expiry = { kind: "none" };
+      if (event.duration !== undefined) {
+        if (model.pointer === "outside") {
+          expiry = { kind: "running", startedAt: now, remaining: event.duration };
+          effects.push({ kind: "setExpiry", delay: event.duration });
+        } else {
+          expiry = { kind: "paused", remaining: event.duration };
+        }
+      }
+      draft = {
+        ...model,
+        command: {
+          kind: "expanded",
+          landing: event.landing,
+          expiry,
+        },
+      };
+      break;
+    }
+    case "collapse": {
+      cause = "command";
+      draft = closeWithCommand(model, false, effects);
+      break;
+    }
+    case "show": {
+      cause = "command";
+      const command: CommandMode = model.command.kind === "hidden" ? { kind: "idle" } : model.command;
+      draft = { ...model, command };
+      break;
+    }
+    case "hide": {
+      cause = "command";
+      draft = closeWithCommand(model, true, effects);
+      break;
+    }
+    case "expire": {
+      cause = "timer";
+      if (model.command.kind !== "expanded") {
+        return { next: model, effects: [] };
+      }
+      const nextCommand: CommandMode =
+        model.command.landing === "hidden" ? { kind: "hidden" } : { kind: "idle" };
+      draft = { ...model, command: nextCommand };
+      break;
+    }
+    case "stepCompleted": {
+      cause = event.cause;
+      break;
+    }
+  }
+
+  // Leaving `open` for `hidden` always passes through `closed` so retract plays both animations.
+  const target = resolveTarget(draft);
+  let nextVisual = target;
+  if (model.visual === "open" && target === "hidden") {
+    nextVisual = "closed";
+    effects.push({ kind: "scheduleStep", delay: durationMs(SHAPE_TIMING.closed.duration), cause });
+  }
+
+  const transition =
+    model.visual !== nextVisual ? { from: model.visual, to: nextVisual, cause } : undefined;
+  return {
+    next: { ...draft, visual: nextVisual },
+    transition,
+    effects,
+  };
+}
+
 /**
  * Create a notch controller.
  *
  * Call once at module scope: the state and timers belong to the notch, not to a render.
  */
 export function createNotchController(options: NotchControllerOptions = {}): NotchController {
-  const nearGraceMs = options.nearGraceMs ?? DEFAULT_NEAR_GRACE_MS;
-  const state = signal<NotchState>("closed");
+  const nearGrace = durationMs(options.nearGraceMs ?? DEFAULT_NEAR_GRACE_MS);
+  const state = signal<NotchState>(INITIAL_MODEL.visual);
   const listeners = new Set<(transition: NotchTransition) => void>();
 
-  let fullscreen = false;
-  let pointer = false; // the pointer is over the notch surface
-  let suppressed = false; // collapsed under the pointer: it must leave before it can open the notch again
-  let near = false; // the pointer is in the near zone
-  let expanded = false; // open because of expand()
-  let hiddenByCommand = false; // hide(), or a timed expansion that lands in hidden
-  let landing: "closed" | "hidden" = "closed";
-  let remaining: number | undefined; // milliseconds left in a timed expansion
-  let startedAt = 0;
+  let model: ControllerModel = INITIAL_MODEL;
   let expiryTimer: number | undefined;
   let nearTimer: number | undefined;
   let stepTimer: number | undefined;
 
-  const resolve = (): NotchState => {
-    if (expanded || (pointer && !suppressed && !hiddenByCommand)) return "open";
-    if (near && !hiddenByCommand) return "peek";
-    return fullscreen || hiddenByCommand ? "hidden" : "closed";
-  };
-
-  const move = (to: NotchState, cause: NotchCause) => {
-    const from = state();
-    if (from === to) return;
-    state.set(to);
-    for (const listener of listeners) listener({ from, to, cause });
-  };
-
-  // Moves toward the resolved target. Leaving `open` for `hidden` waits out the `closed` step,
-  // so the retract always plays the same two animations.
-  const sync = (cause: NotchCause) => {
-    clearTimeout(stepTimer);
-    stepTimer = undefined;
-    const target = resolve();
-    if (state() === "open" && target === "hidden") {
-      move("closed", cause);
-      stepTimer = setTimeout(() => sync(cause), SHAPE_TIMING.closed.duration);
-      return;
+  const runEffect = (effect: SideEffect) => {
+    switch (effect.kind) {
+      case "setExpiry":
+        clearTimeout(expiryTimer);
+        expiryTimer = setTimeout(() => {
+          expiryTimer = undefined;
+          dispatch({ kind: "expire" });
+        }, effect.delay);
+        break;
+      case "clearExpiry":
+        clearTimeout(expiryTimer);
+        expiryTimer = undefined;
+        break;
+      case "setNearGrace":
+        clearTimeout(nearTimer);
+        nearTimer = setTimeout(() => {
+          nearTimer = undefined;
+          dispatch({ kind: "nearGraceExpired" });
+        }, effect.delay);
+        break;
+      case "clearNearGrace":
+        clearTimeout(nearTimer);
+        nearTimer = undefined;
+        break;
+      case "scheduleStep":
+        clearTimeout(stepTimer);
+        stepTimer = setTimeout(() => {
+          stepTimer = undefined;
+          dispatch({ kind: "stepCompleted", cause: effect.cause });
+        }, effect.delay);
+        break;
+      case "clearStep":
+        clearTimeout(stepTimer);
+        stepTimer = undefined;
+        break;
     }
-    move(target, cause);
   };
 
-  const pauseExpiry = () => {
-    if (expiryTimer === undefined) return;
-    clearTimeout(expiryTimer);
-    expiryTimer = undefined;
-    remaining = Math.max(0, (remaining ?? 0) - (Date.now() - startedAt));
-  };
-
-  const resumeExpiry = () => {
-    if (remaining === undefined || expiryTimer !== undefined) return;
-    startedAt = Date.now();
-    expiryTimer = setTimeout(expire, remaining);
-  };
-
-  const clearExpiry = () => {
-    clearTimeout(expiryTimer);
-    expiryTimer = undefined;
-    remaining = undefined;
-  };
-
-  const expire = () => {
-    expiryTimer = undefined;
-    remaining = undefined;
-    expanded = false;
-    hiddenByCommand = landing === "hidden";
-    sync("timer");
-  };
-
-  const close = (hidden: boolean) => {
-    clearExpiry();
-    expanded = false;
-    hiddenByCommand = hidden;
-    suppressed = pointer;
-    near = false;
-    clearTimeout(nearTimer);
+  const dispatch = (event: ControllerEvent) => {
+    const { next, transition, effects } = step(model, event, nowMs(), nearGrace);
+    model = next;
+    for (const effect of effects) runEffect(effect);
+    if (transition) {
+      state.set(transition.to);
+      for (const listener of listeners) listener(transition);
+    }
   };
 
   const inputs: NotchInputs = {
-    enterHover: () => {
-      pointer = true;
-      pauseExpiry();
-      sync("pointer");
-    },
-    leaveHover: () => {
-      pointer = false;
-      suppressed = false;
-      resumeExpiry();
-      sync("pointer");
-    },
-    enterNear: () => {
-      clearTimeout(nearTimer);
-      near = true;
-      sync("pointer");
-    },
-    leaveNear: () => {
-      clearTimeout(nearTimer);
-      nearTimer = setTimeout(() => {
-        near = false;
-        sync("pointer");
-      }, nearGraceMs);
-    },
-    clearNear: () => {
-      clearTimeout(nearTimer);
-      near = false;
-      sync("pointer");
-    },
-    setFullscreen: (value: boolean) => {
-      fullscreen = value;
-      sync("fullscreen");
-    },
+    enterHover: () => dispatch({ kind: "enterHover" }),
+    leaveHover: () => dispatch({ kind: "leaveHover" }),
+    enterNear: () => dispatch({ kind: "enterNear" }),
+    leaveNear: () => dispatch({ kind: "leaveNear" }),
+    clearNear: () => dispatch({ kind: "clearNear" }),
+    setFullscreen: (value) => dispatch({ kind: "setFullscreen", value }),
   };
 
   const controller: NotchController = {
@@ -200,29 +412,15 @@ export function createNotchController(options: NotchControllerOptions = {}): Not
         listeners.delete(listener);
       };
     },
-    expand: (expandOptions = {}) => {
-      clearExpiry();
-      expanded = true;
-      hiddenByCommand = false;
-      landing = expandOptions.then ?? "closed";
-      if (expandOptions.for !== undefined) {
-        remaining = expandOptions.for;
-        if (!pointer) resumeExpiry();
-      }
-      sync("expand");
-    },
-    collapse: () => {
-      close(false);
-      sync("command");
-    },
-    show: () => {
-      hiddenByCommand = false;
-      sync("command");
-    },
-    hide: () => {
-      close(true);
-      sync("command");
-    },
+    expand: (expandOptions = {}) =>
+      dispatch({
+        kind: "expand",
+        duration: expandOptions.for !== undefined ? durationMs(expandOptions.for) : undefined,
+        landing: expandOptions.then ?? "closed",
+      }),
+    collapse: () => dispatch({ kind: "collapse" }),
+    show: () => dispatch({ kind: "show" }),
+    hide: () => dispatch({ kind: "hide" }),
   };
 
   inputsOf.set(controller, inputs);
