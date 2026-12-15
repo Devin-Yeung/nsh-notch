@@ -11,7 +11,8 @@ import { mount, Text } from "nsh";
 import { Notch, createNotchController, notchGeometry, useNotchWindow } from "nsh-notch";
 
 // Module scope: state lives with the notch, not with a render.
-const notch = createNotchController({ flashMs: 2000 });
+const notch = createNotchController();
+notch.onTransition(({ from, to, cause }) => console.log(`${from} -> ${to} (${cause})`));
 
 function App() {
   const geometry = notchGeometry({ earWidth: 122, panelHeight: 261 });
@@ -22,7 +23,7 @@ function App() {
       <Notch.Compact
         leading={<Text class="text-xs text-foreground">App</Text>}
         trailing={<Text class="text-xs text-muted-foreground">{notch.state()}</Text>}
-        onPress={notch.dismiss}
+        onPress={() => notch.expand({ for: 3000 })}
       />
       <Notch.Panel>
         <Text class="text-sm text-foreground">Panel content</Text>
@@ -32,6 +33,21 @@ function App() {
 }
 
 mount(App);
+```
+
+The state machine has four states: `hidden`, `closed`, `peek` (the pointer is near), and `open`. Drive it with four verbs:
+
+- `expand({ for, then })` opens the notch. With `for`, it collapses after that many milliseconds and lands in `then` (`"closed"` by default, or `"hidden"`). Hovering pauses the countdown.
+- `collapse()` returns to `closed`.
+- `show()` reveals a hidden notch as `closed`. It has no effect while the screen is fullscreen.
+- `hide()` hides the notch. From `open`, it passes through `closed` first.
+
+Observe it with `notch.state()` (reactive) or `notch.onTransition(...)`, which reports `from`, `to`, and the `cause` of each change.
+
+For a notification that appears during fullscreen and retracts after five seconds:
+
+```ts
+notch.expand({ for: 5000, then: "hidden" });
 ```
 
 `useNotchWindow` configures the current window after rendering and stops its listeners and polling when the component goes away. For manual lifecycle management, `placeNotchWindow` returns a cleanup function that the caller must invoke.

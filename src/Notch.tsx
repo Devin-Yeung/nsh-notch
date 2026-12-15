@@ -1,6 +1,7 @@
 import { context, View, type Accessor, type JSX, type ViewProps } from "nsh";
-import type { NotchController, NotchState } from "./controller";
+import { notchInputs, type NotchController, type NotchState } from "./controller";
 import type { NotchGeometry } from "./geometry";
+import { SHAPE_TIMING } from "./timing";
 
 /** Props for {@link Notch}. */
 export interface NotchProps {
@@ -33,16 +34,6 @@ const PEEK_GROW = 10;
 const PEEK_DROP = 6;
 
 const RADIUS: Record<NotchState, number> = { hidden: 10, closed: 12, peek: 14, open: 26 };
-const SHAPE_TIMING: Record<
-  NotchState,
-  { readonly duration: number; readonly easing: `cubic-bezier(${string})` | "ease-out" }
-> = {
-  open: { duration: 320, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
-  peek: { duration: 220, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
-  closed: { duration: 260, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
-  hidden: { duration: 220, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
-};
-
 type NotchPart = "Notch.Compact" | "Notch.Panel";
 type NotchValue = {
   readonly geometry: NotchGeometry;
@@ -80,6 +71,7 @@ function Notch(props: NotchProps): JSX.Element {
   const value: NotchValue = { geometry, state };
   const timing = () => SHAPE_TIMING[state()];
   const nearInsetX = Math.max(0, (geometry.nearZone.width - geometry.compactWidth) / 2);
+  const inputs = notchInputs(controller);
 
   const handleNearPointer = (e: { position: { x: number; y: number } }) => {
     const insideNotch =
@@ -89,9 +81,9 @@ function Notch(props: NotchProps): JSX.Element {
     console.log(
       `[nsh-notch] nearPointer pos=(${e.position.x.toFixed(1)}, ${e.position.y.toFixed(1)}) insideNotch=${insideNotch} state=${state()}`,
     );
-    controller.enterNear();
+    inputs.enterNear();
     if (insideNotch) {
-      controller.enterHover();
+      inputs.enterHover();
     }
   };
 
@@ -101,7 +93,7 @@ function Notch(props: NotchProps): JSX.Element {
         <View
           onMouseEnter={handleNearPointer}
           onMouseMove={handleNearPointer}
-          onMouseLeave={controller.leaveNear}
+          onMouseLeave={inputs.leaveNear}
           style={{
             position: "absolute",
             top: 0,
@@ -111,11 +103,11 @@ function Notch(props: NotchProps): JSX.Element {
           }}
         />
         <View
-          onMouseEnter={controller.enterHover}
+          onMouseEnter={inputs.enterHover}
           onMouseMove={() => {
-            if (state() !== "open") controller.enterHover();
+            if (state() !== "open") inputs.enterHover();
           }}
-          onMouseLeave={controller.leaveHover}
+          onMouseLeave={inputs.leaveHover}
           style={{
             position: "absolute",
             top: 0,

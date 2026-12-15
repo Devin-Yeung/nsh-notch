@@ -1,7 +1,7 @@
 import { effect, untracked } from "nsh";
 import { currentWindow, type WindowRef } from "nsh/desktop";
 import { Fullscreen } from "nsh-notch-native";
-import type { NotchController } from "./controller";
+import { notchInputs, type NotchController } from "./controller";
 import type { NotchGeometry } from "./geometry";
 
 const FULLSCREEN_POLL_MS = 250;
@@ -12,7 +12,7 @@ const PEEK_DROP = 6;
  * Configure and position the current window as a transparent notch strip at the top of the screen.
  *
  * Watches primary display fullscreen state so the notch rests `"hidden"` in fullscreen and `"closed"`
- * otherwise, and dismisses any active flash, hover, or peek when the window loses focus.
+ * otherwise, and collapses any expansion, hover, or peek when the window loses focus.
  * Returns an unsubscribe function for the focus and fullscreen listeners.
  */
 export function placeNotchWindow(geometry: NotchGeometry, controller: NotchController): () => void {
@@ -40,9 +40,10 @@ function configureNotchWindow(win: WindowRef, geometry: NotchGeometry, controlle
     backdrop: "none",
     pointerEvents: "box-none",
   });
+  const inputs = notchInputs(controller);
   const unlistenFocus = win.on("focusChange", ({ focused }) => {
     console.log(`[nsh-notch] focusChange: focused=${focused}, state=${controller.state()}`);
-    if (!focused) controller.dismiss();
+    if (!focused) controller.collapse();
   });
 
   let wasNearByPoll = false;
@@ -56,12 +57,12 @@ function configureNotchWindow(win: WindowRef, geometry: NotchGeometry, controlle
     }
     if (wasHoveredByPoll) {
       wasHoveredByPoll = false;
-      controller.leaveHover();
+      inputs.leaveHover();
     }
     if (wasNearByPoll) {
       wasNearByPoll = false;
-      if (immediate) controller.clearNear();
-      else controller.leaveNear();
+      if (immediate) inputs.clearNear();
+      else inputs.leaveNear();
     }
   };
 
@@ -86,37 +87,27 @@ function configureNotchWindow(win: WindowRef, geometry: NotchGeometry, controlle
         pos.y >= 0 &&
         pos.y <= geometry.expandedHeight;
 
-      if (controller.state() === "open") {
-        if (!inExpanded && wasHoveredByPoll) {
-          console.log(`[nsh-notch] fullscreen cursor left expanded: (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`);
-          wasHoveredByPoll = false;
-          controller.leaveHover();
-        }
-        if (!inNear && wasNearByPoll) {
-          wasNearByPoll = false;
-          controller.leaveNear();
-        }
-        return;
+      // Hover follows the pointer over the surface: the whole shape while open, the compact strip otherwise.
+      const onSurface = controller.state() === "open" ? inExpanded : inCompact;
+      if (onSurface && !wasHoveredByPoll) {
+        console.log(`[nsh-notch] fullscreen cursor entered surface: (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`);
+        wasHoveredByPoll = true;
+        inputs.enterHover();
+      } else if (!onSurface && wasHoveredByPoll) {
+        console.log(`[nsh-notch] fullscreen cursor left surface: (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`);
+        wasHoveredByPoll = false;
+        inputs.leaveHover();
       }
 
-      if (inCompact) {
-        if (!wasNearByPoll || !wasHoveredByPoll) {
-          console.log(`[nsh-notch] fullscreen cursor entered compact: (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`);
-        }
+      const nearPointer = inNear || inCompact;
+      if (nearPointer && !wasNearByPoll) {
+        console.log(`[nsh-notch] fullscreen cursor entered near: (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`);
         wasNearByPoll = true;
-        wasHoveredByPoll = true;
-        controller.enterNear();
-        controller.enterHover();
-      } else if (inNear) {
-        if (!wasNearByPoll) {
-          console.log(`[nsh-notch] fullscreen cursor entered near: (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`);
-          wasNearByPoll = true;
-          controller.enterNear();
-        }
-      } else if (wasNearByPoll) {
+        inputs.enterNear();
+      } else if (!nearPointer && wasNearByPoll) {
         console.log(`[nsh-notch] fullscreen cursor left near: (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`);
         wasNearByPoll = false;
-        controller.leaveNear();
+        inputs.leaveNear();
       }
     }, FULLSCREEN_CURSOR_POLL_MS);
   };
@@ -125,7 +116,7 @@ function configureNotchWindow(win: WindowRef, geometry: NotchGeometry, controlle
   console.log(
     `[nsh-notch] init: fullscreen=${lastFullscreen}, centerX=${geometry.centerX}, expanded=${geometry.expandedWidth}x${geometry.expandedHeight}, nearZone=${geometry.nearZone.width}x${geometry.nearZone.height}`,
   );
-  controller.setFullscreen(lastFullscreen);
+  inputs.setFullscreen(lastFullscreen);
   if (lastFullscreen) startCursorPoll();
 
   const pollTimer = setInterval(() => {
@@ -133,7 +124,7 @@ function configureNotchWindow(win: WindowRef, geometry: NotchGeometry, controlle
     if (active !== lastFullscreen) {
       lastFullscreen = active;
       console.log(`[nsh-notch] fullscreen changed: ${active} (state=${controller.state()})`);
-      controller.setFullscreen(active);
+      inputs.setFullscreen(active);
       if (active) {
         startCursorPoll();
       } else {

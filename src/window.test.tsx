@@ -1,7 +1,8 @@
 import { expect, open, test } from "nsh/test";
+import { Fullscreen } from "nsh-notch-native";
 
 test("window polling is stable across state changes and stops on unmount", async () => {
-  const app = await open("./tests/window-lifecycle.tsx", { clock: {} });
+  const app = await open("./fixtures/window-lifecycle.tsx", { clock: {} });
   await app.press("Count");
   const initial = app.texts().find((text) => text.startsWith("Intervals: "));
   const initialStarted = app.texts().find((text) => text.startsWith("Started: "));
@@ -25,4 +26,8 @@ test("window polling is stable across state changes and stops on unmount", async
   await app.press("Toggle");
   await app.press("Count");
   expect(app.texts()).toContain("Intervals: 0");
+});
+
+test("native Fullscreen.isActive returns a boolean", () => {
+  expect(typeof Fullscreen.isActive()).toBe("boolean");
 });

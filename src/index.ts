@@ -6,9 +6,12 @@ export {
 } from "./Notch";
 export {
   createNotchController,
+  type ExpandOptions,
+  type NotchCause,
   type NotchController,
   type NotchControllerOptions,
   type NotchState,
+  type NotchTransition,
 } from "./controller";
 export {
   notchGeometry,
