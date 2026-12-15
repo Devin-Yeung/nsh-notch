@@ -1,0 +1,11 @@
+{
+  "extends": "./.nsh/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "src",
+    "declarationDir": "api"
+  },
+  "include": ["src/index.ts"]
+}

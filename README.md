@@ -93,6 +93,15 @@ notch.expand({ for: 5000, then: "hidden" });
 
 `<Notch>` configures the current overlay window automatically by default (`window={true}`). Pass `window={{ fullscreenPollMs, cursorPollMs }}` to customize polling intervals, or `window={false}` to manage the window manually via `useNotchWindow(geometry, controller, options)` or `placeNotchWindow(geometry, controller, options)`.
 
+## Public API Snapshot
+
+Public `.d.ts` declarations are checked into [`api/`](./api) for release review and breaking-change checks:
+
+```sh
+./scripts/export-api.sh          # regenerate api/*.d.ts
+./scripts/export-api.sh --check  # fail if public .d.ts differs from api/
+```
+
 ## Install
 
 Requires `nsh`.
