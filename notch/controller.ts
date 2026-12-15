@@ -45,6 +45,8 @@ export interface NotchController {
   readonly enterNear: () => void;
   /** Mark the pointer as having left the near-notch peek zone (with `nearGraceMs` grace). */
   readonly leaveNear: () => void;
+  /** Clear the near state without starting a grace timer. */
+  readonly clearNear: () => void;
 }
 
 const DEFAULT_FLASH_MS = 2000;
@@ -115,6 +117,10 @@ export function createNotchController(options: NotchControllerOptions = {}): Not
       console.log("[nsh-notch] leaveNear");
       clearTimeout(nearTimer);
       nearTimer = setTimeout(() => near.set(false), nearGraceMs);
+    },
+    clearNear: () => {
+      clearTimeout(nearTimer);
+      near.set(false);
     },
   };
 }

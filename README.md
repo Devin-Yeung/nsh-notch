@@ -8,14 +8,14 @@ Building a notch UI from scratch means measuring the camera cutout (and faking o
 
 ```tsx
 import { mount, Text } from "nsh";
-import { Notch, createNotchController, notchGeometry, placeNotchWindow } from "nsh-notch";
+import { Notch, createNotchController, notchGeometry, useNotchWindow } from "nsh-notch";
 
 // Module scope: state lives with the notch, not with a render.
 const notch = createNotchController({ flashMs: 2000 });
 
 function App() {
   const geometry = notchGeometry({ earWidth: 122, panelHeight: 261 });
-  placeNotchWindow(geometry, notch);
+  useNotchWindow(geometry, notch);
 
   return (
     <Notch geometry={geometry} controller={notch}>
@@ -33,6 +33,8 @@ function App() {
 
 mount(App);
 ```
+
+`useNotchWindow` configures the current window after rendering and stops its listeners and polling when the component goes away. For manual lifecycle management, `placeNotchWindow` returns a cleanup function that the caller must invoke.
 
 ## Install
 

@@ -1,4 +1,5 @@
-import { currentWindow } from "nsh/desktop";
+import { effect, untracked } from "nsh";
+import { currentWindow, type WindowRef } from "nsh/desktop";
 import { Fullscreen } from "nsh-notch-native";
 import type { NotchController } from "./controller";
 import type { NotchGeometry } from "./geometry";
@@ -15,7 +16,16 @@ const PEEK_DROP = 6;
  * Returns an unsubscribe function for the focus and fullscreen listeners.
  */
 export function placeNotchWindow(geometry: NotchGeometry, controller: NotchController): () => void {
+  return configureNotchWindow(currentWindow(), geometry, controller);
+}
+
+/** Configure the current window for the lifetime of the calling component. */
+export function useNotchWindow(geometry: NotchGeometry, controller: NotchController): void {
   const win = currentWindow();
+  effect(() => untracked(() => configureNotchWindow(win, geometry, controller)));
+}
+
+function configureNotchWindow(win: WindowRef, geometry: NotchGeometry, controller: NotchController): () => void {
   win.set({
     frame: "none",
     transparent: true,
@@ -39,7 +49,7 @@ export function placeNotchWindow(geometry: NotchGeometry, controller: NotchContr
   let wasHoveredByPoll = false;
   let cursorTimer: number | undefined;
 
-  const stopCursorPoll = () => {
+  const stopCursorPoll = (immediate = false) => {
     if (cursorTimer !== undefined) {
       clearInterval(cursorTimer);
       cursorTimer = undefined;
@@ -50,7 +60,8 @@ export function placeNotchWindow(geometry: NotchGeometry, controller: NotchContr
     }
     if (wasNearByPoll) {
       wasNearByPoll = false;
-      controller.leaveNear();
+      if (immediate) controller.clearNear();
+      else controller.leaveNear();
     }
   };
 
@@ -138,6 +149,6 @@ export function placeNotchWindow(geometry: NotchGeometry, controller: NotchContr
   return () => {
     unlistenFocus();
     clearInterval(pollTimer);
-    stopCursorPoll();
+    stopCursorPoll(true);
   };
 }

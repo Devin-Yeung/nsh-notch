@@ -42,6 +42,19 @@ test("fullscreen defaults to hidden and dismisses to hidden", () => {
   expect(notch.state()).toBe("closed");
 });
 
+test("clearing near cancels the pending grace timer", async () => {
+  const notch = createNotchController({ nearGraceMs: 10 });
+  notch.enterNear();
+  notch.leaveNear();
+  notch.clearNear();
+  expect(notch.state()).toBe("closed");
+
+  notch.enterNear();
+  await new Promise<void>((resolve) => setTimeout(resolve, 30));
+  expect(notch.state()).toBe("peek");
+  notch.clearNear();
+});
+
 test("native Fullscreen.isActive returns a boolean", () => {
   expect(typeof Fullscreen.isActive()).toBe("boolean");
 });

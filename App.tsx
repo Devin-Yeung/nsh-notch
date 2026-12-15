@@ -1,13 +1,13 @@
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { createNotchController, Notch, notchGeometry, placeNotchWindow } from "./notch";
+import { createNotchController, Notch, notchGeometry, useNotchWindow } from "./notch";
 
 const notch = createNotchController({ flashMs: 3000 });
 
 function App() {
   const geometry = notchGeometry();
   const pings = signal(0);
-  placeNotchWindow(geometry, notch);
+  useNotchWindow(geometry, notch);
 
   const triggerFlash = () => {
     pings.update((n) => n + 1);

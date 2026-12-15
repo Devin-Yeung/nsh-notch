@@ -17,4 +17,4 @@ export {
   type NotchLayoutOptions,
   type NotchNearMargin,
 } from "./geometry";
-export { placeNotchWindow } from "./window";
+export { placeNotchWindow, useNotchWindow } from "./window";
