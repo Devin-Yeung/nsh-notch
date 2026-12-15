@@ -1,7 +1,7 @@
 {
   "name": "nsh-notch",
   "id": "com.example.nshnotch",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "build": 1,
   "exports": {
     "nsh-notch": "./src/index.ts"
