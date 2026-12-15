@@ -32,7 +32,7 @@ export interface NotchPanelProps {
 const PEEK_GROW = 10;
 const PEEK_DROP = 6;
 
-const RADIUS: Record<NotchState, number> = { closed: 12, peek: 14, open: 26 };
+const RADIUS: Record<NotchState, number> = { hidden: 10, closed: 12, peek: 14, open: 26 };
 const SHAPE_TIMING: Record<
   NotchState,
   { readonly duration: number; readonly easing: `cubic-bezier(${string})` | "ease-out" }
@@ -40,6 +40,7 @@ const SHAPE_TIMING: Record<
   open: { duration: 320, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
   peek: { duration: 220, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
   closed: { duration: 260, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
+  hidden: { duration: 220, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
 };
 
 type NotchPart = "Notch.Compact" | "Notch.Panel";
@@ -62,7 +63,7 @@ function clipFor(geometry: NotchGeometry, state: NotchState): string {
   const grow = state === "peek" ? PEEK_GROW : 0;
   const drop = state === "peek" ? PEEK_DROP : 0;
   const side = state === "open" ? 0 : Math.max(0, sideInset - grow);
-  const bottom = state === "open" ? 0 : bodyInset - drop;
+  const bottom = state === "hidden" ? geometry.expandedHeight : state === "open" ? 0 : bodyInset - drop;
   const radius = RADIUS[state];
   return `inset(0px ${side}px ${bottom}px ${side}px round 0px 0px ${radius}px ${radius}px)`;
 }
@@ -78,12 +79,28 @@ function Notch(props: NotchProps): JSX.Element {
   const state: Accessor<NotchState> = () => controller.state();
   const value: NotchValue = { geometry, state };
   const timing = () => SHAPE_TIMING[state()];
+  const nearInsetX = Math.max(0, (geometry.nearZone.width - geometry.compactWidth) / 2);
+
+  const handleNearPointer = (e: { position: { x: number; y: number } }) => {
+    const insideNotch =
+      e.position.x >= nearInsetX &&
+      e.position.x <= geometry.nearZone.width - nearInsetX &&
+      e.position.y <= geometry.compactHeight + PEEK_DROP;
+    console.log(
+      `[nsh-notch] nearPointer pos=(${e.position.x.toFixed(1)}, ${e.position.y.toFixed(1)}) insideNotch=${insideNotch} state=${state()}`,
+    );
+    controller.enterNear();
+    if (insideNotch) {
+      controller.enterHover();
+    }
+  };
 
   return (
     <NotchContext.Provider value={value}>
       <View style={{ width: geometry.expandedWidth, height: geometry.expandedHeight, pointerEvents: "box-none" }}>
         <View
-          onMouseEnter={controller.enterNear}
+          onMouseEnter={handleNearPointer}
+          onMouseMove={handleNearPointer}
           onMouseLeave={controller.leaveNear}
           style={{
             position: "absolute",
@@ -95,6 +112,9 @@ function Notch(props: NotchProps): JSX.Element {
         />
         <View
           onMouseEnter={controller.enterHover}
+          onMouseMove={() => {
+            if (state() !== "open") controller.enterHover();
+          }}
           onMouseLeave={controller.leaveHover}
           style={{
             position: "absolute",
@@ -102,8 +122,10 @@ function Notch(props: NotchProps): JSX.Element {
             left: 0,
             width: geometry.expandedWidth,
             height: geometry.expandedHeight,
+            opacity: state() === "hidden" ? 0 : 1,
+            pointerEvents: state() === "hidden" ? "none" : "auto",
             clipPath: clipFor(geometry, state()),
-            transitionProperty: "clip-path",
+            transitionProperty: "clip-path, opacity",
             transitionDuration: timing().duration,
             transitionTimingFunction: timing().easing,
           }}

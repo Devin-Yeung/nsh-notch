@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "nsh-notch-native",
+      "version": "0.1.0",
+      "path": "ext/nsh-notch-native",
+      "module": "nsh-notch-native"
+    }
+  ]
+}

@@ -5,5 +5,16 @@
   "build": 1,
   "exports": {
     "nsh-notch": "./notch/index.ts"
+  },
+  "dependencies": {
+    "nsh-notch-native": {
+      "path": "ext/nsh-notch-native"
+    }
+  },
+  "capabilities": {
+    "application": true,
+    "windows": {
+      "overlay": true
+    }
   }
 }

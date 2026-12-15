@@ -1,4 +1,5 @@
 import { mount, signal, Text, View } from "nsh";
+import { Window } from "nsh/desktop";
 import { createNotchController, Notch, notchGeometry, placeNotchWindow } from "./notch";
 
 const notch = createNotchController({ flashMs: 3000 });
@@ -63,4 +64,8 @@ function App() {
   );
 }
 
-mount(App);
+mount(() => (
+  <Window id="main" kind="overlay" activate={false}>
+    {App}
+  </Window>
+));
