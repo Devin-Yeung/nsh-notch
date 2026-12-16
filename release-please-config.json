@@ -10,13 +10,13 @@
         },
         {
           "type": "toml",
-          "path": "ext/nsh-notch-native/Cargo.toml",
+          "path": "Cargo.toml",
           "jsonpath": "$.package.version"
         },
         {
           "type": "toml",
-          "path": "ext/nsh-notch-native/Cargo.lock",
-          "jsonpath": "$.package[?(@.name.value == 'nsh-notch-native')].version"
+          "path": "Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value == 'nsh-notch')].version"
         }
       ]
     }

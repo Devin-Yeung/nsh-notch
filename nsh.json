@@ -3,13 +3,9 @@
   "id": "com.example.nshnotch",
   "version": "0.1.0",
   "build": 1,
+  "rust": ".",
   "exports": {
     "nsh-notch": "./src/index.ts"
-  },
-  "dependencies": {
-    "nsh-notch-native": {
-      "path": "ext/nsh-notch-native"
-    }
   },
   "capabilities": {
     "application": true,
