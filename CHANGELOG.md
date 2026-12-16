@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/Devin-Yeung/nsh-notch/compare/v0.1.0...v0.1.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* move native crate manifest to repository root ([e4ffc2f](https://github.com/Devin-Yeung/nsh-notch/commit/e4ffc2fbd141e770ef427211cdd821529491f2bc))
+
 ## [0.1.0](https://github.com/Devin-Yeung/nsh-notch/compare/v1.0.0...v0.1.0) (2026-12-15)
 
 

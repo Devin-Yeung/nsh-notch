@@ -732,7 +732,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-notch"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "nsh-core",
  "objc2",
